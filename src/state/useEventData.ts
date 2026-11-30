@@ -39,7 +39,7 @@ export function useEventData(): State & { shift(): void } {
     const stopPoll = () => { clearInterval(poll); poll = undefined }
 
     const ch = supabase
-      .channel('event-data')
+      .channel(`event-data-${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tiles' }, p =>
         setS(x => applyTileChange(x, { eventType: p.eventType as 'INSERT' | 'UPDATE' | 'DELETE', new: p.new as Tile, old: p.old as { id: string } }, Date.now())))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, () => void refetch())
