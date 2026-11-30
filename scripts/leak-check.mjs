@@ -3,8 +3,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const FORBIDDEN = /b(master|corner|reveal|tier)s?b/i
-const PRIVATE = /bprivateb/i // API bodies only: the bundle legitimately contains the word via libraries
+const FORBIDDEN = /\b(master|corner|reveal|tier)s?\b/i
+const PRIVATE = /\bprivate\b/i // API bodies only: the bundle legitimately contains the word via libraries
 const SEED = 'supabase/seed/placeholder_tasks.sql'
 
 // Pure: returns human-readable hits for one text blob.
