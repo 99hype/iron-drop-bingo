@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { useEventData } from '../state/useEventData'
 import type { Tile } from '../lib/types'
+import { SequenceHost } from '../components/Sequence'
 import Board from '../components/Board'
 import Roster from '../components/Roster'
 import StartCountdown, { useNow } from '../components/StartCountdown'
@@ -34,7 +35,7 @@ export default function TeamPage({ data }: { data: ReturnType<typeof useEventDat
       <h1 style={{ color: team.color }}>{team.name} <span>{score(tiles, team.id)} pts</span></h1>
       {pre && <StartCountdown startAt={times.start_at} />}
       {over && <div className="panel banner">Event over — final standings</div>}
-      {/* Task 9: mount the completion sequence overlay here (consumes data.queue / data.shift). */}
+      <SequenceHost data={data} teamId={team.id} />
       <div className="team-layout">
         <div>
           <Board tiles={mine} team={team} size="full" onTileClick={(t) => setSelId(t.id)} />

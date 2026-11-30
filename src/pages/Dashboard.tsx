@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { useEventData } from '../state/useEventData'
+import { SequenceHost } from '../components/Sequence'
 import Board from '../components/Board'
 import Leaderboard from '../components/Leaderboard'
 import Feed from '../components/Feed'
@@ -16,7 +17,7 @@ export default function Dashboard({ data }: { data: ReturnType<typeof useEventDa
       <h1>Iron Drop Bingo Bash</h1>
       {pre && <StartCountdown startAt={times.start_at} />}
       {over && <div className="panel banner">Event over — final standings</div>}
-      {/* Task 9: mount the completion sequence overlay here (consumes data.queue / data.shift). */}
+      <SequenceHost data={data} />
       {teams.length === 0 ? (
         <p className="panel muted">No teams yet.</p>
       ) : (

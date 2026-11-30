@@ -48,3 +48,15 @@ button.cell { cursor: pointer; }
 @media (max-width: 700px) {
   .dash, .team-layout, .boards { grid-template-columns: 1fr; }
 }
+.sound-toggle { float: right; font-family: inherit; background: var(--ink); color: var(--gold); border: 2px solid #6b5b3e; padding: 4px 8px; cursor: pointer; }
+.seq-overlay { position: fixed; inset: 0; z-index: 50; background: #000c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; pointer-events: none; }
+.seq-banner { font-size: 1.8rem; animation: seq-pop .5s ease-out; }
+.seq-count { font-size: 9rem; color: var(--gold); text-shadow: 4px 4px 0 var(--ink); animation: seq-pop .9s ease-out; }
+.reels { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.reel { min-width: 180px; min-height: 90px; max-width: 320px; padding: 12px; display: flex; align-items: center; justify-content: center; text-align: center; background: var(--ink); border: 3px solid; color: var(--parch); }
+.reel-glyph { font-size: 2.4rem; color: var(--gold); }
+.reel.big { min-width: 260px; min-height: 140px; }
+.reel.big .reel-glyph { font-size: 3.6rem; }
+.reel.landed { animation: seq-pop .4s ease-out; box-shadow: 0 0 16px 4px #ffd54f; }
+@keyframes seq-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .seq-banner, .seq-count, .reel.landed { animation: none; } }
