@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import type pg from 'pg'
-import { withTx, asAnon } from './helpers'
+import { withTx, asAnon, asHost, setEvent } from './helpers'
 
 async function seedTeam(c: pg.Client) {
   const { rows } = await c.query(`insert into teams(name,color,sort) values ('T','#fff',1) returning id`)
@@ -47,5 +47,42 @@ describe('db access', () => {
       expect(res).toBe(0)
       await c.query('rollback to savepoint s')
     }
+  }))
+
+  it('anon cannot execute newly created public functions', () => withTx(async c => {
+    await c.query('create function public.probe_fn() returns int language sql as $$ select 1 $$')
+    await asAnon(c)
+    await expect(c.query('select public.probe_fn()')).rejects.toThrow(/permission denied/)
+  }))
+
+  describe('assert_host', () => {
+    const run = (c: pg.Client) => c.query('select private.assert_host()')
+    const HOST = '00000000-0000-0000-0000-000000000057'
+    it('raises for anon', () => withTx(async c => {
+      await c.query('update private.event_config set host_user_id = $1', [HOST])
+      await c.query(`select set_config('request.jwt.claims','',true)`)
+      await expect(run(c)).rejects.toThrow(/not allowed/)
+    }))
+    it('raises for non-host user', () => withTx(async c => {
+      await c.query('update private.event_config set host_user_id = $1', [HOST])
+      await c.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: '00000000-0000-0000-0000-0000000000aa' })])
+      await expect(run(c)).rejects.toThrow(/not allowed/)
+    }))
+    it('raises when host_user_id unset', () => withTx(async c => {
+      await c.query('update private.event_config set host_user_id = null')
+      await c.query(`select set_config('request.jwt.claims','',true)`)
+      await expect(run(c)).rejects.toThrow(/not allowed/)
+    }))
+    it('passes for host', () => withTx(async c => {
+      await asHost(c)
+      await c.query('reset role') // authenticated has no execute on it; claims stay set
+      await run(c)
+    }))
+  })
+
+  it('setEvent shifts start/end relative to now', () => withTx(async c => {
+    await setEvent(c, -2, 5)
+    const { rows } = await c.query(`select round(extract(epoch from start_at - now())/3600)::int s, round(extract(epoch from end_at - now())/3600)::int e from private.event_config`)
+    expect(rows[0]).toEqual({ s: -2, e: 5 })
   }))
 })

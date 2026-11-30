@@ -4,8 +4,9 @@ alter default privileges in schema private revoke all on tables from anon, authe
 alter default privileges in schema private revoke all on sequences from anon, authenticated;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
-alter default privileges in schema public revoke execute on functions from public;
-alter default privileges in schema private revoke execute on functions from public;
+-- Supabase grants EXECUTE to anon/authenticated explicitly, so revoke those too; global form covers private.
+alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
+alter default privileges for role postgres revoke execute on functions from public, anon, authenticated;
 
 create table public.teams (
   id uuid primary key default gen_random_uuid(),
@@ -91,7 +92,7 @@ insert into private.tiers (tier, label, points, fill, accent, fx) values
 create function private.assert_host() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if auth.uid() is distinct from (select host_user_id from private.event_config where id = 1) then
+  if not coalesce(auth.uid() = (select host_user_id from private.event_config where id = 1), false) then
     raise exception 'not allowed';
   end if;
 end $$;
