@@ -1,36 +1,64 @@
 // Guard: nothing shipped or anon-readable may reveal task lists or hidden tiles.
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const FORBIDDEN = /\b(master|corner|reveal|tier)s?\b/i
-const PRIVATE = /\bprivate\b/i // API bodies only: the bundle legitimately contains the word via libraries
+const WORDS = /^(master|corner|reveal|tier)s?$/i
+const ALLOWED_TOKENS = new Set(['revealOrder']) // React internal, nothing else
 const SEED = 'supabase/seed/placeholder_tasks.sql'
+const FINAL_CSV = 'supabase/seed/final_tasks.csv'
 
-// Pure: returns human-readable hits for one text blob.
+// Identifier words: `_`, `-`, digits and camelCase humps are boundaries (tier_id, pointsForTier).
+const words = (tok) => tok.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[^A-Za-z]+/)
+
+// Pure: returns human-readable hits for one text blob. `api` also forbids the word private.
 export function scan(text, tasks = [], api = false) {
   const hits = []
-  const m = text.match(FORBIDDEN) ?? (api ? text.match(PRIVATE) : null)
-  if (m) hits.push(`forbidden word "${m[0]}"`)
+  for (const tok of text.match(/[A-Za-z0-9_]+/g) ?? []) {
+    if (ALLOWED_TOKENS.has(tok)) continue
+    const w = words(tok).find((x) => WORDS.test(x) || (api && /^private$/i.test(x)))
+    if (w) { hits.push(`forbidden word "${w}" in "${tok.slice(0, 40)}"`); break }
+  }
   for (const t of tasks) if (text.includes(t)) hits.push(`task text "${t}"`)
   return hits
 }
 
-function seedTasks() {
-  const sql = readFileSync(SEED, 'utf8')
+// Pure: service keys and service_role JWTs must never ship.
+export function scanSecrets(text) {
+  const hits = []
+  if (/service_role/i.test(text)) hits.push('"service_role"')
+  if (/sb_secret_[A-Za-z0-9_-]{8,}/.test(text)) hits.push('"sb_secret_"')
+  for (const [, payload] of text.matchAll(/eyJ[\w-]+\.([\w-]+)\.[\w-]+/g)) {
+    try { if (JSON.parse(Buffer.from(payload, 'base64url').toString()).role === 'service_role') hits.push('service_role JWT') } catch { /* not a JWT */ }
+  }
+  return hits
+}
+
+const unq = (t) => t.replace(/''/g, "'")
+
+// Pure: task strings from the seed SQL. Throws if a tasks insert yields nothing.
+export function parseSeedTasks(sql) {
   const out = []
-  const center = sql.match(/center_task\)\s*values\s*\([^)]*?,\s*'([^']*)'\s*\)/i)
-  if (center) out.push(center[1])
-  // generated rows: values (tier, 'Label', count), ... + "label || ' placeholder #' || n"
-  const suffix = sql.match(/t\.label\s*\|\|\s*'([^']*)'\s*\|\|\s*n/)?.[1]
-  if (suffix !== undefined)
-    for (const [, label, cnt] of sql.matchAll(/\(\d+,\s*'([^']*)',\s*(\d+)\)/g))
-      for (let n = 1; n <= +cnt; n++) out.push(`${label}${suffix}${n}`)
+  const center = sql.match(new RegExp(String.raw`center_task\)\s*values\s*\([^']*?'(?:[^']|'')*'\s*,\s*'(?:[^']|'')*'\s*,\s*'((?:[^']|'')*)'\s*\)`, 'i'))
+  if (center) out.push(unq(center[1]))
+  for (const st of sql.split(/;\s*\n/).filter((x) => /insert\s+into\s+private\.tasks/i.test(x))) {
+    const before = out.length
+    const suffix = st.match(new RegExp(String.raw`t\.label\s*\|\|\s*'((?:[^']|'')*)'\s*\|\|\s*n`, ''))?.[1]
+    if (suffix !== undefined)
+      for (const [, label, cnt] of st.matchAll(new RegExp(String.raw`\(\s*\d+\s*,\s*'((?:[^']|'')*)'\s*,\s*(\d+)\s*\)`, 'g')))
+        for (let n = 1; n <= +cnt; n++) out.push(unq(`${label}${suffix}${n}`))
+    for (const [, t] of st.matchAll(new RegExp(String.raw`\(\s*\d+\s*,\s*'((?:[^']|'')*)'\s*\)`, 'g'))) out.push(unq(t))
+    if (out.length === before) throw new Error('tasks insert in seed produced no parsed task texts')
+  }
   return out
 }
 
-function csvTasks(file) {
-  return readFileSync(file, 'utf8').split(/\r?\n/).slice(1).map((l) => l.replace(/^[^,]*,/, '').replace(/^"|"$/g, '').trim()).filter(Boolean)
+// Pure: column 2+ of a "tier,task" CSV (quoted fields, "" escapes).
+export function parseCsvTasks(csv) {
+  return csv.split(/\r?\n/).slice(1).filter(Boolean).map((l) => {
+    const rest = l.replace(/^[^,]*,/, '').trim()
+    return rest.startsWith('"') ? rest.slice(1, rest.lastIndexOf('"')).replace(/""/g, '"') : rest
+  }).filter(Boolean)
 }
 
 function walk(dir) {
@@ -49,15 +77,18 @@ async function main() {
   const url = process.env.VITE_SUPABASE_URL?.replace(/\/$/, '')
   const key = process.env.VITE_SUPABASE_ANON_KEY
   if (!url || !key) throw new Error('VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY missing in env file')
-  const csv = arg('--tasks')
-  const tasks = [...seedTasks(), ...(csv ? csvTasks(csv) : [])]
+  const csvs = [arg('--tasks'), existsSync(FINAL_CSV) ? FINAL_CSV : null].filter(Boolean)
+  const tasks = [...parseSeedTasks(readFileSync(SEED, 'utf8')), ...csvs.flatMap((f) => parseCsvTasks(readFileSync(f, 'utf8')))]
   if (!tasks.length) throw new Error('no task texts parsed; refusing to run a toothless check')
 
   // Bundle
   const files = walk('dist')
+  if (!files.length) throw new Error('dist/ is empty; build first')
   const maps = files.filter((f) => f.endsWith('.map'))
   check('bundle: no source maps', !maps.length, maps.join(', '))
   const bad = files.flatMap((f) => scan(readFileSync(f, 'utf8'), tasks).map((h) => `${f}: ${h}`))
+  const leaked = files.flatMap((f) => scanSecrets(readFileSync(f, 'utf8')).map((h) => `${f}: ${h}`))
+  check('bundle: no service keys', !leaked.length, leaked.join('; '))
   check(`bundle: ${files.length} files clean (${tasks.length} task texts)`, !bad.length, bad.join('; '))
 
   // API as anon
@@ -85,9 +116,9 @@ async function main() {
   for (const t of ['tasks', 'tiers', 'tile_tasks', 'action_log', 'event_config']) {
     r = await get(`/rest/v1/${t}?select=*`)
     body = await r.text()
-    let n = 0
-    try { const j = JSON.parse(body); n = Array.isArray(j) ? j.length : 0 } catch { /* non-JSON */ }
-    check(`rest: /${t} exposes nothing`, !(r.status === 200 && n > 0), `status ${r.status}`)
+    let n = 0, json = true
+    try { const j = JSON.parse(body); n = Array.isArray(j) ? j.length : 1 } catch { json = false }
+    check(`rest: /${t} exposes nothing`, r.status !== 200 || (json && n === 0), `status ${r.status}`)
   }
 }
 
