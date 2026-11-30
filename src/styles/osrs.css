@@ -60,3 +60,28 @@ button.cell { cursor: pointer; }
 .reel.landed { animation: seq-pop .4s ease-out; box-shadow: 0 0 16px 4px #ffd54f; }
 @keyframes seq-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .seq-banner, .seq-count, .reel.landed { animation: none; } }
+
+.host { max-width: 800px; }
+.host-login { max-width: 340px; }
+.host-form { display: grid; gap: 8px; }
+.host-form + .host-form, .host-board .detail { margin-top: 12px; }
+.host label { display: grid; gap: 4px; }
+.host .host-checkbox { display: flex; align-items: center; }
+.host-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.host-roster-row { margin-bottom: 8px; }
+.host fieldset { min-width: 0; border: 1px solid #6b5b3e; }
+.host input, .host select, .host textarea, .host button:not(.cell) {
+  font: inherit; color: var(--parch); background: var(--ink); border: 2px solid #6b5b3e;
+  padding: 6px 8px; max-width: 100%;
+}
+.host input[type="color"] { padding: 2px; min-height: 34px; }
+.host textarea { resize: vertical; }
+.host button:not(.cell) { color: var(--gold); cursor: pointer; }
+.host :disabled { opacity: .6; cursor: default; }
+.host :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.host [role="alert"] { color: #ffb6a0; margin: 0; }
+.host-dialog { color: var(--parch); margin: auto; width: min(30rem, calc(100% - 32px)); }
+.host-dialog::backdrop { background: #000b; }
+.host-table { overflow-x: auto; }
+.host table { width: 100%; border-collapse: collapse; }
+.host th, .host td { text-align: left; vertical-align: top; padding: 6px; border-bottom: 1px solid #6b5b3e; }

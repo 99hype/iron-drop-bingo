@@ -3,7 +3,7 @@ import './styles/osrs.css'
 import { useEventData } from './state/useEventData'
 import Dashboard from './pages/Dashboard'
 import TeamPage from './pages/TeamPage'
-import HostPlaceholder from './pages/HostPlaceholder' // Task 10 replaces this
+import HostPage from './pages/host/HostPage'
 
 export default function App() {
   const data = useEventData()
@@ -12,7 +12,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Dashboard data={data} />} />
         <Route path="/team/:id" element={<TeamPage data={data} />} />
-        <Route path="/host" element={<HostPlaceholder />} />
+        <Route path="/host" element={<HostPage data={data} />} />
       </Routes>
     </BrowserRouter>
   )
