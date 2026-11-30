@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Team, Player, Tile, EventTimes } from '../lib/types'
-import { applyTileChange, liveQueue, type State } from './store'
+import { applyTileChange, type State } from './store'
 
 const empty: State = { teams: [], players: [], tiles: [], times: null, queue: [] }
 
@@ -49,7 +49,16 @@ export function useEventData(): State & { shift(): void } {
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') startPoll()
       })
 
-    const onVis = () => { if (document.visibilityState === 'visible') void refetch() }
+    // A tab that slept must not replay a backlog; refetch resyncs the board.
+    let wasHidden = false
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') wasHidden = true
+      else {
+        if (wasHidden) setS(p => ({ ...p, queue: [] }))
+        wasHidden = false
+        void refetch()
+      }
+    }
     document.addEventListener('visibilitychange', onVis)
     void refetch()
 
@@ -62,6 +71,6 @@ export function useEventData(): State & { shift(): void } {
     }
   }, [])
 
-  const shift = useCallback(() => { setS(p => ({ ...p, queue: liveQueue(p.queue, Date.now()).slice(1) })) }, [])
-  return { ...s, queue: liveQueue(s.queue, Date.now()), shift }
+  const shift = useCallback(() => { setS(p => ({ ...p, queue: p.queue.slice(1) })) }, [])
+  return { ...s, shift }
 }

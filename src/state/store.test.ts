@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyTileChange, liveQueue, type State } from './store'
+import { applyTileChange, type State } from './store'
 import type { Tile } from '../lib/types'
 
 const tile = (o: Partial<Tile> = {}): Tile => ({
@@ -37,9 +37,9 @@ describe('applyTileChange', () => {
     expect(s.tiles).toEqual([])
     expect(s.queue).toEqual([])
   })
-  it('drops stale events', () => {
-    const s = applyTileChange(base([tile()]), { eventType: 'UPDATE', new: tile({ completed_at: 'now' }) }, 0)
-    expect(liveQueue(s.queue, 11_000)).toEqual([])
-    expect(liveQueue(s.queue, 9_000)).toHaveLength(1)
+  it('caps queue at 5, dropping oldest', () => {
+    let s = base([tile()])
+    for (let i = 1; i <= 6; i++) s = applyTileChange(s, { eventType: 'UPDATE', new: tile({ task: `y${i}` }) }, i)
+    expect(s.queue.map(q => q.at)).toEqual([2, 3, 4, 5, 6])
   })
 })

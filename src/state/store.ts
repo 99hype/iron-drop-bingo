@@ -7,11 +7,11 @@ export type State = { teams: Team[]; players: Player[]; tiles: Tile[]; times: Ev
 type Ev = { eventType: 'INSERT' | 'UPDATE' | 'DELETE'; new?: Tile; old?: { id: string } }
 
 const JOIN_MS = 4000
-const STALE_MS = 10_000
+const MAX_QUEUE = 5
 
-export const liveQueue = (q: Seq[], now: number) => q.filter(e => now - e.at <= STALE_MS)
 
-export function applyTileChange(s: State, ev: Ev, now: number): State {
+
+function apply(s: State, ev: Ev, now: number): State {
   if (ev.eventType === 'DELETE') {
     return { ...s, tiles: s.tiles.filter(t => t.id !== ev.old?.id) }
   }
@@ -42,4 +42,9 @@ export function applyTileChange(s: State, ev: Ev, now: number): State {
     return { ...s, tiles, queue }
   }
   return { ...s, tiles, queue: [...s.queue, { kind: 'reroll', tile: t, at: now }] }
+}
+
+export function applyTileChange(s: State, ev: Ev, now: number): State {
+  const r = apply(s, ev, now)
+  return r.queue.length > MAX_QUEUE ? { ...r, queue: r.queue.slice(-MAX_QUEUE) } : r
 }

@@ -25,7 +25,7 @@ export default function Sequence({ seq, teamName, onDone }: { seq: Seq; teamName
     return () => t.forEach(clearTimeout)
   }, [complete, unit])
 
-  useEffect(() => { if (step === 'reels' && unlocked.length === 0) onDone() }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step !== 'reels') return; left.current = unlocked.length; if (!left.current) onDone() }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const reelDone = () => { if (--left.current === 0) onDone() }
 
@@ -43,17 +43,33 @@ export default function Sequence({ seq, teamName, onDone }: { seq: Seq; teamName
 }
 
 // Plays the head of the shared queue; with teamId, discards other teams' entries.
+// The playing seq is held locally so queue changes can't unmount it mid-play.
 export function SequenceHost({ data, teamId }: { data: ReturnType<typeof useEventData>; teamId?: string }) {
   const { queue, teams, shift } = data
+  const [playing, setPlaying] = useState<{ at: number; key: number; seq: Seq } | null>(null)
+  const counter = useRef(0)
+  const headRef = useRef<Seq | undefined>(undefined)
   const head = queue[0]
-  const foreign = !!head && !!teamId && (head.kind === 'complete' ? head.teamId : head.tile.team_id) !== teamId
-  useEffect(() => { if (foreign) shift() }, [foreign, head, shift])
-  const tid = head ? (head.kind === 'complete' ? head.teamId : head.tile.team_id) : ''
+  headRef.current = head
+  const owner = (s: Seq) => (s.kind === 'complete' ? s.teamId : s.tile.team_id)
+  const foreign = !!head && !!teamId && owner(head) !== teamId
+  useEffect(() => {
+    if (playing || !head) return
+    if (foreign) shift()
+    else setPlaying({ at: head.at, key: ++counter.current, seq: head })
+  }, [playing, head, foreign, shift])
+  // Unlocked tiles can arrive just after the completion starts; follow the live entry.
+  const live = playing && (queue.find(q => q.at === playing.at && q.kind === playing.seq.kind) ?? playing.seq)
+  const done = () => {
+    // The queue may have been cleared (tab woke up); only shift our own entry.
+    if (headRef.current?.at === playing?.at) shift()
+    setPlaying(null)
+  }
   return (
     <>
       <SoundToggle />
-      {head && !foreign && (
-        <Sequence key={head.at} seq={head} teamName={teams.find(t => t.id === tid)?.name ?? ''} onDone={shift} />
+      {playing && live && (
+        <Sequence key={playing.key} seq={live} teamName={teams.find(t => t.id === owner(live))?.name ?? ''} onDone={done} />
       )}
     </>
   )
