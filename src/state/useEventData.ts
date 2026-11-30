@@ -1,0 +1,67 @@
+import { useCallback, useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import type { Team, Player, Tile, EventTimes } from '../lib/types'
+import { applyTileChange, liveQueue, type State } from './store'
+
+const empty: State = { teams: [], players: [], tiles: [], times: null, queue: [] }
+
+export function useEventData(): State & { shift(): void } {
+  const [s, setS] = useState<State>(empty)
+
+  useEffect(() => {
+    let dead = false
+    let poll: ReturnType<typeof setInterval> | undefined
+    let startTimer: ReturnType<typeof setTimeout> | undefined
+
+    // Wholesale replace; never queues animations. Keeps current queue.
+    const refetch = async () => {
+      const [teams, players, tiles, times] = await Promise.all([
+        supabase.from('teams').select('*').order('sort'),
+        supabase.from('players').select('*'),
+        supabase.from('tiles').select('*'),
+        supabase.rpc('event_times'),
+      ])
+      if (dead || teams.error || players.error || tiles.error) return
+      const row = (Array.isArray(times.data) ? times.data[0] : times.data) as EventTimes | null
+      setS(p => ({
+        ...p,
+        teams: (teams.data ?? []) as Team[],
+        players: (players.data ?? []) as Player[],
+        tiles: (tiles.data ?? []) as Tile[],
+        times: row ?? p.times,
+      }))
+      if (row && !startTimer) {
+        const ms = new Date(row.start_at).getTime() - Date.now()
+        if (ms > 0) startTimer = setTimeout(refetch, ms + 500)
+      }
+    }
+    const startPoll = () => { poll ??= setInterval(refetch, 30_000) }
+    const stopPoll = () => { clearInterval(poll); poll = undefined }
+
+    const ch = supabase
+      .channel('event-data')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tiles' }, p =>
+        setS(x => applyTileChange(x, { eventType: p.eventType as 'INSERT' | 'UPDATE' | 'DELETE', new: p.new as Tile, old: p.old as { id: string } }, Date.now())))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, () => void refetch())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'players' }, () => void refetch())
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') { stopPoll(); void refetch() } // refetch closes the ~2s post-subscribe gap
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') startPoll()
+      })
+
+    const onVis = () => { if (document.visibilityState === 'visible') void refetch() }
+    document.addEventListener('visibilitychange', onVis)
+    void refetch()
+
+    return () => {
+      dead = true
+      stopPoll()
+      clearTimeout(startTimer)
+      document.removeEventListener('visibilitychange', onVis)
+      void supabase.removeChannel(ch)
+    }
+  }, [])
+
+  const shift = useCallback(() => { setS(p => ({ ...p, queue: liveQueue(p.queue, Date.now()).slice(1) })) }, [])
+  return { ...s, queue: liveQueue(s.queue, Date.now()), shift }
+}
