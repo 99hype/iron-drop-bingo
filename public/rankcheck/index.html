@@ -67,6 +67,9 @@ ul.items .auto{font-size:12px;color:var(--mute);display:block}
 .miss h3{margin:0 0 8px;font-size:16px}
 .miss ul{margin:0;padding-left:18px;font-size:15px}
 .miss .none{color:var(--ok);font-weight:700;margin:0}
+.miss h4{margin:10px 0 2px;font-size:14px}
+.claim{display:grid;gap:4px;margin-top:16px;font-size:14px;font-weight:600;color:var(--mute)}
+.claim select{font:700 16px Manrope,system-ui,sans-serif;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 .toast{font-size:13px;color:var(--ok);font-weight:700;margin-left:4px;align-self:center}
 textarea.out{width:100%;margin-top:8px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel);color:var(--ink)}
 @media(max-width:600px){.stats{grid-template-columns:1fr 1fr 1fr;padding:12px;gap:8px}.stats input{font-size:16px}section.rk .bar{width:50px}}
@@ -80,6 +83,7 @@ textarea.out{width:100%;margin-top:8px;font:13px/1.4 ui-monospace,monospace;bord
   <div class="grid">
     <aside class="side">
       <div class="result" id="result"></div>
+      <label class="claim" for="claim">Rank they're applying for<select id="claim"><option value="">Next rank up (auto)</option></select></label>
       <div class="miss" id="miss"></div>
       <div class="tools">
         <button class="btn pri" id="copy" type="button">Copy missing list</button>
@@ -155,18 +159,24 @@ function render(){
  $('ladder').innerHTML=R.map((r,k)=>{const c=r.i.filter(([id])=>has(id)).length;const cls=k<=cur?'done':k===cur+1?'next':'';return `<button type="button" class="rung ${cls}" data-k="${k}"><span class="gem" style="--g:${r.g}"></span><span class="nm">${r.n}</span><span class="ct">${k<=cur?'✓ qualified':c+'/'+r.i.length}</span></button>`}).reverse().join('');
  const nx=R[cur+1];
  $('result').innerHTML=`<small>Qualifies for</small><b>${cur<0?'No rank yet':R[cur].n}</b><p>${nx?`Next: <strong>${nx.n}</strong>`:'Top of the ladder.'}</p>`;
- if(!nx){$('miss').innerHTML='<p class="none">Nothing left to get.</p>';$('out').value='';return}
- // missing for next rank incl. any gaps below it
- const gaps=[];for(let k=0;k<=cur+1;k++){R[k].i.forEach(([id,t])=>{if(!has(id))gaps.push([k,t])})}
- $('miss').innerHTML=`<h3>Missing for ${nx.n}</h3><ul>${gaps.map(([k,t])=>`<li>${t}${k<cur+1?` <span style="color:var(--mute)">(${R[k].n})</span>`:''}</li>`).join('')}</ul>`;
- $('out').value=`**Missing for ${nx.n}:**\n`+gaps.map(([k,t])=>'☐ '+t).join('\n');
+ // target = rank they claim, or the next rank up
+ const cl=$('claim').value;const tg=cl===''?cur+1:+cl;
+ if(tg>=R.length){$('miss').innerHTML='<p class="none">Nothing left to get.</p>';$('out').value='';return}
+ const T=R[tg];const gaps=[];for(let k=0;k<=tg;k++){R[k].i.forEach(([id,t])=>{if(!has(id))gaps.push([k,t])})}
+ if(!gaps.length){$('miss').innerHTML=`<p class="none">✓ Has everything for ${T.n}</p>`;$('out').value=`✅ **Qualifies for ${T.n}**`;return}
+ const by=R.map((r,k)=>[r.n,gaps.filter(g=>g[0]===k).map(g=>g[1])]).filter(x=>x[1].length);
+ $('miss').innerHTML=`<h3>Missing for ${T.n} (${gaps.length})</h3>`+by.map(([n,ts])=>`<h4>${n}</h4><ul>${ts.map(t=>`<li>${t}</li>`).join('')}</ul>`).join('');
+ $('out').value=`**Missing for ${T.n} (${gaps.length}):**\n`+by.map(([n,ts])=>`**${n}**\n`+ts.map(t=>'☐ '+t).join('\n')).join('\n\n');
 }
 buildRanks();
+$('claim').insertAdjacentHTML('beforeend',R.map((r,k)=>`<option value="${k}">${r.n}</option>`).join(''));
+try{const c=localStorage.getItem('idrcClaim');if(c!==null&&$('claim').querySelector(`option[value="${c}"]`))$('claim').value=c}catch(e){}
+$('claim').addEventListener('change',()=>{try{localStorage.setItem('idrcClaim',$('claim').value)}catch(e){}render()});
 ['tl','cb','hb'].forEach(k=>{$(k).value=lv[k];$(k).addEventListener('input',e=>{lv[k]=e.target.value;save();render()})});
 $('ranks').addEventListener('change',e=>{const id=e.target.dataset.id;if(!id)return;if(e.target.checked)S[id]=1;else{delete S[id];// unticking a covered item also unticks what covers it
  Object.keys(IMP).forEach(h=>{if(IMP[h].includes(id))delete S[h]})}save();render()});
 $('ladder').addEventListener('click',e=>{const b=e.target.closest('.rung');if(b)$('rk'+b.dataset.k).scrollIntoView({behavior:'smooth',block:'start'})});
-$('reset').addEventListener('click',()=>{S={};lv.tl=lv.cb=lv.hb='';['tl','cb','hb'].forEach(k=>$(k).value='');save();render()});
+$('reset').addEventListener('click',()=>{S={};$('claim').value='';try{localStorage.removeItem('idrcClaim')}catch(e){}lv.tl=lv.cb=lv.hb='';['tl','cb','hb'].forEach(k=>$(k).value='');save();render()});
 const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;setTimeout(()=>t.hidden=true,1800)};
 $('copy').addEventListener('click',async()=>{const v=$('out').value;if(!v){toast('Nothing missing');return}try{await navigator.clipboard.writeText(v);toast('Copied')}catch(e){$('out').hidden=false;$('out').select();toast('Select and copy below')}});
 render();
