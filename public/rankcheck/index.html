@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Iron Drop Rank Checker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for a clan mod
+   IDEA a gem ladder: the applicant climbs rung by rung
+   PICTURE the ladder itself, 15 rungs lit up to their rank, next rung pulsing
+   COLOUR white, ink #101418, deep water blue #0b5fd8, warm yellow slab for the result
+   TYPE Manrope 800 + Manrope
+   LAYOUT laptop: ladder+result sticky left, checklists right; phone: result bar, ladder, lists */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1116);--ink:light-dark(#101418,#eef2f6);--mute:light-dark(#5a6470,#9aa6b3);--line:light-dark(#e3e7ec,#24303c);--panel:light-dark(#f5f7fa,#141b23);--blue:light-dark(#0b5fd8,#5b9cff);--hi:light-dark(#ffd84a,#ffd84a);--hiInk:#101418;--ok:light-dark(#0a8f55,#3fd08b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:800}
+.sub{color:var(--mute);margin:0 0 24px;max-width:60ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+@media(min-width:880px){.grid{grid-template-columns:minmax(0,360px) minmax(0,1fr)}.side{position:sticky;top:16px;align-self:start}}
+.result{background:var(--hi);color:var(--hiInk);border-radius:14px;padding:18px 20px}
+.result small{display:block;font-size:14px;font-weight:600;opacity:.75}
+.result b{display:block;font-size:40px;line-height:1.05;letter-spacing:-.02em;font-weight:800}
+.result p{margin:8px 0 0;font-size:15px}
+.ladder{margin-top:16px;display:grid;gap:4px}
+.rung{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font:inherit;color:inherit;text-align:left;width:100%}
+.rung:hover{border-color:var(--blue)}
+.gem{width:22px;height:22px;border-radius:5px;transform:rotate(45deg) scale(.72);background:var(--g);opacity:.25}
+.rung.done .gem{opacity:1}
+.rung.done{background:var(--panel)}
+.rung.next{border-color:var(--ink);border-width:2px;padding:6px 9px}
+.rung .nm{font-weight:700;font-size:15px}
+.rung .ct{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rung.done .ct{color:var(--ok);font-weight:700}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button.btn{font:600 15px Manrope,system-ui,sans-serif;padding:10px 14px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;min-height:44px}
+button.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button.btn:focus-visible,.rung:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.look{padding:16px;border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+.look>label{font-size:14px;font-weight:600;color:var(--mute);display:block;margin-bottom:6px}
+.lrow{display:flex;gap:8px}
+.lrow input{flex:1;font:700 16px Manrope,system-ui,sans-serif;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.lmsg{margin:8px 0 0;font-size:14px;color:var(--mute)}
+.lmsg.err{color:light-dark(#b3261e,#ff8a80)}
+.lmsg.ok{color:var(--ok);font-weight:600}
+.lmsg a{color:var(--blue)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:20px}
+.stats label{font-size:14px;font-weight:600;color:var(--mute);display:grid;gap:4px}
+.stats input{font:700 18px Manrope,system-ui,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.stats .note{grid-column:1/-1;font-size:13px;color:var(--mute);margin:0}
+section.rk{border:1px solid var(--line);border-radius:12px;margin-bottom:12px;scroll-margin-top:16px}
+section.rk>header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+section.rk h2{margin:0;font-size:20px;letter-spacing:-.01em;flex:1}
+section.rk .bar{width:90px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+section.rk .bar i{display:block;height:100%;background:var(--ok)}
+section.rk .pct{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+ul.items{list-style:none;margin:0;padding:8px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:2px}
+ul.items label{display:flex;gap:10px;align-items:flex-start;padding:8px;border-radius:8px;cursor:pointer;font-size:15px;line-height:1.35}
+ul.items label:hover{background:var(--panel)}
+ul.items input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--blue)}
+ul.items .auto{font-size:12px;color:var(--mute);display:block}
+.miss{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.miss h3{margin:0 0 8px;font-size:16px}
+.miss ul{margin:0;padding-left:18px;font-size:15px}
+.miss .none{color:var(--ok);font-weight:700;margin:0}
+.toast{font-size:13px;color:var(--ok);font-weight:700;margin-left:4px;align-self:center}
+textarea.out{width:100%;margin-top:8px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel);color:var(--ink)}
+@media(max-width:600px){.stats{grid-template-columns:1fr 1fr 1fr;padding:12px;gap:8px}.stats input{font-size:16px}section.rk .bar{width:50px}}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <h1>Iron Drop Rank Checker</h1>
+  <p class="sub">Tick what the applicant shows you. A rank counts only when it and every rank below it are complete.</p>
+  <div class="grid">
+    <aside class="side">
+      <div class="result" id="result"></div>
+      <div class="miss" id="miss"></div>
+      <div class="tools">
+        <button class="btn pri" id="copy" type="button">Copy missing list</button>
+        <button class="btn" id="reset" type="button">New applicant</button>
+        <span class="toast" id="toast" hidden></span>
+      </div>
+      <textarea class="out" id="out" rows="5" readonly hidden aria-label="Missing list for Discord"></textarea>
+      <div class="ladder" id="ladder"></div>
+    </aside>
+    <main>
+      <form class="look" id="look">
+        <label for="rsn">Look up RSN on the OSRS hiscores</label>
+        <div class="lrow">
+          <input id="rsn" type="text" autocomplete="off" spellcheck="false" maxlength="12" placeholder="e.g. Iron Dropper">
+          <button class="btn pri" type="submit" id="lookBtn">Look up</button>
+        </div>
+        <p class="lmsg" id="lmsg">Fills in total, combat and Herblore below. <a id="hsLink" href="https://secure.runescape.com/m=hiscore_oldschool/overall" target="_blank" rel="noopener">Open hiscores</a></p>
+      </form>
+      <div class="stats">
+        <label>Total level<input id="tl" type="number" inputmode="numeric" min="0" max="2277" placeholder="e.g. 1850"></label>
+        <label>Combat<input id="cb" type="number" inputmode="numeric" min="3" max="126" placeholder="e.g. 108"></label>
+        <label>Herblore<input id="hb" type="number" inputmode="numeric" min="1" max="99" placeholder="e.g. 81"></label>
+        <p class="note">Filled by the lookup, or type them in. Levels tick the stat lines automatically. Ticking a higher item (Hilt 3, Tentacle, Avernic Defender…) also covers the lower one it replaces.</p>
+      </div>
+      <div id="ranks"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+{
+const R=[
+ {n:'Opal',g:'#d8c8e8',tl:1700,i:[['cb90','90+ Combat'],['hilt2','Ghommal\'s Hilt 2'],['bgloves','Barrows Gloves'],['piety','Piety'],['sceptre','Warped Sceptre (or better)'],['zaxe','Zombie Axe (or better)'],['ddef','Dragon Defender'],['fangs','Necklace of Fangs (or better)'],['elem','Elemental Amulet (or Occult)']]},
+ {n:'Jade',g:'#2fa86a',tl:1750,i:[['ma2','MA2 Cape'],['fire','Fire Cape'],['ava','Ava\'s Assembler'],['moons8','8 Moons Uniques (or better)'],['void','Full Elite Void (Ranger Helm, Top, Robe, Gloves)'],['slay','Slayer Helm (i)'],['bring','Berserker Ring (i)'],['hallow','Hallowfell']]},
+ {n:'Topaz',g:'#e0662a',tl:1800,i:[['vigour','Mystic Vigour + Deadeye (or better)'],['hards','All Hard Achievement Diaries'],['zen2','2 Zenyte Jewellery'],['herb81','81 Herblore (Mixology)']]},
+ {n:'Sapphire',g:'#2357d6',tl:1850,i:[['moonsg','Green-logged Moons (or better, case by case)'],['hilt3','Ghommal\'s Hilt 3'],['zul','2/3 Zulrah Uniques'],['fury','Amulet of Fury'],['tots','Trident of the Seas'],['whip','Abyssal Whip']]},
+ {n:'Emerald',g:'#13a05a',tl:1900,i:[['occult','Occult Necklace'],['prim','Primordial Boots (or Avernic Treads)'],['zenall','All Zenyte Jewellery'],['spec','BGS / DWH / Elder Maul'],['dks','All Dagannoth Rings'],['tent','Abyssal Tentacle']]},
+ {n:'Ruby',g:'#d6273a',tl:1950,i:[['qpc','Quest Cape'],['dex','Dexterous Prayer Scroll (Rigour)'],['fang','Osmumten\'s Fang'],['syn','2 Tormented Synapses'],['claws','Burning Claws (or Dragon Claws)'],['bofa','Bofa + Crystal Armour (or better)']]},
+ {n:'Diamond',g:'#a9dcef',tl:2000,i:[['cox4','4 CoX Uniques'],['toa3','3 ToA Uniques'],['akit','Assembler Kit'],['vile','Rite of Vile Transference'],['adef','Avernic Defender'],['dhw','Dragon Hunter Wand / Kodai']]},
+ {n:'Dragon',g:'#b01818',tl:2050,i:[['poh','Maxed POH'],['hilt4','Ghommal\'s Hilt 4'],['ven','Venator Bow'],['cerb','All Cerberus Boots (or Avernic Treads w/ 2 upgrades)']]},
+ {n:'Dragonstone',g:'#9b3fd0',tl:2100,i:[['ranc','Amulet of Rancour'],['ring2','2 Ancient Rings'],['virt','2/3 Virtus (or better)'],['krist','Crimson Kristen'],['rupt','Necklace of Rupture'],['vw','Voidwaker']]},
+ {n:'TzKal',g:'#f07a12',tl:2150,i:[['inf','Infernal Cape'],['quiv','Dizana\'s Quiver'],['dcape','Achievement Diary Cape'],['gs','3/5 Completed Godswords'],['sra','Soulreaper Axe / Dragon Hunter Lance']]},
+ {n:'Onyx',g:'#2a2a2e',tl:2200,i:[['bquiv','Blessed Dizana\'s Quiver'],['tob3','3 ToB Uniques (Avernic Defender one)'],['nex','1 Nex Unique (not GS or pet)'],['doom','All Doom Uniques'],['nm2','2/8 Nightmare Uniques']]},
+ {n:'Kitten',g:'#e98fb8',tl:2250,i:[['cox7','7 CoX Uniques'],['toa5','5 ToA Uniques'],['tob3k','3 ToB Uniques'],['ring3','3 Ancient Rings'],['clog750','750 Collection Logs'],['hilt5','Ghommal\'s Hilt 5'],['nm4','4/8 Nightmare Uniques']]},
+ {n:'Maxed',g:'#c9a227',i:[['max','Max Cape'],['kc1000','1000 Combined Raids KC'],['mega','2 "Mega" Weapons'],['anc','Full Ancestral'],['masori','Full Fortified Masori'],['torva','Full Oathplate / Torva'],['treads','Maxed Avernic Treads']]},
+ {n:'Completionism',g:'#7b5cff',i:[['clogdr','Dragon rank on Collection Logs'],['meta','Metamorphic Dust'],['sang','Sanguine Dust'],['kits','Sanguine + Holy Kits'],['toacos','All ToA Cosmetics/Transmogs'],['heart','Saturated Heart'],['rancs','Amulet of Rancour (s)'],['tak','3x Twisted Ancestral Colour Kits'],['champ','Champion\'s Cape'],['chompy','Expert Dragon Archer Chompy Hat'],['boats','Maxed Skiff + Sloop']]},
+ {n:'Zenyte',g:'#f2b33d',i:[['gm','Grandmaster Combat Achievements'],['raidsg','All Raids Green Logged'],['hgc','Hill Giant Club']]}
+];
+// total level lines
+R.forEach((r,k)=>{if(r.tl)r.i.unshift(['tl'+k,r.tl+'+ Total Level'])});
+// higher item -> lower items it covers
+const IMP={hilt3:['hilt2'],hilt4:['hilt3'],hilt5:['hilt4'],tent:['whip'],occult:['elem'],zenall:['zen2'],moonsg:['moons8'],adef:['ddef'],ring3:['ring2'],cox7:['cox4'],toa5:['toa3'],nm4:['nm2'],bquiv:['quiv'],dcape:['hards'],tob3:['tob3k'],tob3k:['tob3']};
+const NAME={};R.forEach(r=>r.i.forEach(([id,t])=>NAME[id]=t));
+let S={};try{S=JSON.parse(localStorage.getItem('idrc')||'{}')}catch(e){}
+const lv={tl:'',cb:'',hb:''};try{Object.assign(lv,JSON.parse(localStorage.getItem('idrcLv')||'{}'))}catch(e){}
+const $=id=>document.getElementById(id);
+const autoOn=id=>{
+ const t=+lv.tl||0;
+ if(id.startsWith('tl')){const k=+id.slice(2);return t>=R[k].tl}
+ if(id==='cb90')return (+lv.cb||0)>=90;
+ if(id==='herb81')return (+lv.hb||0)>=81;
+ return false};
+const isAuto=id=>id.startsWith('tl')||id==='cb90'||id==='herb81';
+const has=(id,seen={})=>{if(seen[id])return false;seen[id]=1;if(isAuto(id))return autoOn(id);if(S[id])return true;return Object.keys(IMP).some(h=>IMP[h].includes(id)&&has(h,seen))};
+function save(){try{localStorage.setItem('idrc',JSON.stringify(S));localStorage.setItem('idrcLv',JSON.stringify(lv))}catch(e){}}
+function buildRanks(){
+ $('ranks').innerHTML=R.map((r,k)=>`<section class="rk" id="rk${k}"><header><span class="gem" style="--g:${r.g};opacity:1"></span><h2>${r.n}</h2><span class="pct" id="pc${k}"></span><span class="bar"><i id="br${k}"></i></span></header><ul class="items">${r.i.map(([id,t])=>`<li><label><input type="checkbox" id="c_${id}" data-id="${id}"${isAuto(id)?' disabled':''}><span>${t}${isAuto(id)?'<span class="auto">from levels above</span>':''}</span></label></li>`).join('')}</ul></section>`).join('');
+}
+function render(){
+ let cur=-1;const done=R.map(r=>r.i.every(([id])=>has(id)));
+ for(let k=0;k<R.length;k++){if(done[k])cur=k;else break}
+ R.forEach((r,k)=>{const c=r.i.filter(([id])=>has(id)).length;$('pc'+k).textContent=c+'/'+r.i.length;$('br'+k).style.width=(c/r.i.length*100)+'%';r.i.forEach(([id])=>{const el=$('c_'+id);el.checked=has(id);el.indeterminate=false})});
+ $('ladder').innerHTML=R.map((r,k)=>{const c=r.i.filter(([id])=>has(id)).length;const cls=k<=cur?'done':k===cur+1?'next':'';return `<button type="button" class="rung ${cls}" data-k="${k}"><span class="gem" style="--g:${r.g}"></span><span class="nm">${r.n}</span><span class="ct">${k<=cur?'✓ qualified':c+'/'+r.i.length}</span></button>`}).reverse().join('');
+ const nx=R[cur+1];
+ $('result').innerHTML=`<small>Qualifies for</small><b>${cur<0?'No rank yet':R[cur].n}</b><p>${nx?`Next: <strong>${nx.n}</strong>`:'Top of the ladder.'}</p>`;
+ if(!nx){$('miss').innerHTML='<p class="none">Nothing left to get.</p>';$('out').value='';return}
+ // missing for next rank incl. any gaps below it
+ const gaps=[];for(let k=0;k<=cur+1;k++){R[k].i.forEach(([id,t])=>{if(!has(id))gaps.push([k,t])})}
+ $('miss').innerHTML=`<h3>Missing for ${nx.n}</h3><ul>${gaps.map(([k,t])=>`<li>${t}${k<cur+1?` <span style="color:var(--mute)">(${R[k].n})</span>`:''}</li>`).join('')}</ul>`;
+ $('out').value=`**Missing for ${nx.n}:**\n`+gaps.map(([k,t])=>'☐ '+t).join('\n');
+}
+buildRanks();
+['tl','cb','hb'].forEach(k=>{$(k).value=lv[k];$(k).addEventListener('input',e=>{lv[k]=e.target.value;save();render()})});
+$('ranks').addEventListener('change',e=>{const id=e.target.dataset.id;if(!id)return;if(e.target.checked)S[id]=1;else{delete S[id];// unticking a covered item also unticks what covers it
+ Object.keys(IMP).forEach(h=>{if(IMP[h].includes(id))delete S[h]})}save();render()});
+$('ladder').addEventListener('click',e=>{const b=e.target.closest('.rung');if(b)$('rk'+b.dataset.k).scrollIntoView({behavior:'smooth',block:'start'})});
+$('reset').addEventListener('click',()=>{S={};lv.tl=lv.cb=lv.hb='';['tl','cb','hb'].forEach(k=>$(k).value='');save();render()});
+const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;setTimeout(()=>t.hidden=true,1800)};
+$('copy').addEventListener('click',async()=>{const v=$('out').value;if(!v){toast('Nothing missing');return}try{await navigator.clipboard.writeText(v);toast('Copied')}catch(e){$('out').hidden=false;$('out').select();toast('Select and copy below')}});
+render();
+
+// ---- OSRS hiscores lookup via this site's /api/hiscore ----
+const lmsg=$('lmsg'),lbtn=$('lookBtn'),rsn=$('rsn');
+const hsUrl=n=>'https://secure.runescape.com/m=hiscore_oldschool/hiscorepersonal?user1='+encodeURIComponent(n);
+const setMsg=(t,cls)=>{lmsg.className='lmsg'+(cls?' '+cls:'');lmsg.textContent=t+' ';const a=document.createElement('a');a.id='hsLink';a.target='_blank';a.rel='noopener';a.href=rsn.value.trim()?hsUrl(rsn.value.trim()):'https://secure.runescape.com/m=hiscore_oldschool/overall';a.textContent='Open hiscores';lmsg.append(a)};
+rsn.addEventListener('input',()=>{const a=$('hsLink');if(a)a.href=rsn.value.trim()?hsUrl(rsn.value.trim()):'https://secure.runescape.com/m=hiscore_oldschool/overall'});
+const combat=l=>{const base=.25*(l[2]+l[4]+Math.floor(l[6]/2));const mel=.325*(l[1]+l[3]);const rng=.325*Math.floor(l[5]*1.5);const mag=.325*Math.floor(l[7]*1.5);return Math.floor(base+Math.max(mel,rng,mag))};
+$('look').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const name=rsn.value.trim();
+ if(!name){setMsg('Type an RSN first.','err');return}
+ lbtn.disabled=true;setMsg('Looking up '+name+'\u2026');
+ try{
+  const r=await fetch('/api/hiscore?player='+encodeURIComponent(name));
+  if(r.status===404){setMsg('No hiscores found for '+name+'. Check the spelling, or they may not be ranked yet.','err');return}
+  if(r.status===400){setMsg('That doesn\'t look like a valid RSN.','err');return}
+  if(!r.ok)throw new Error('http '+r.status);
+  const {levels}=await r.json();
+  const l=levels.map((v,i)=>i===0?v:Math.max(1,v));
+  lv.tl=String(l[0]);lv.cb=String(combat(l));lv.hb=String(l[16]);
+  ['tl','cb','hb'].forEach(k=>$(k).value=lv[k]);
+  save();render();
+  setMsg(name+': total '+l[0]+', combat '+lv.cb+', Herblore '+lv.hb+'. Unranked skills count as 1, so double-check low totals.','ok');
+ }catch(err){setMsg('Couldn\'t reach the hiscores right now. Try again in a moment, or type the levels in below.','err')}
+ finally{lbtn.disabled=false}
+});
+}
+</script>
+
+</body>
+</html>
